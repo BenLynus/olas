@@ -178,11 +178,13 @@
   }
 
 
-  // Si una petición falla (corte breve, límite de Open-Meteo), se reintenta una vez a los 2,5 s.
+  // Si una petición falla (corte breve, límite de Open-Meteo), se reintenta hasta 4 veces, esperando cada vez más.
+  var ESPERAS = [2500, 6000, 15000, 30000];
   function pedir(url, intento) {
-    return fetch(url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).catch(function (e) {
-      if (intento) throw e;
-      return new Promise(function (ok) { setTimeout(ok, 2500); }).then(function () { return pedir(url, 1); });
+    intento = intento || 0;
+    return fetch(url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status + ' en ' + url.split('?')[0]); return r.json(); }).catch(function (e) {
+      if (intento >= ESPERAS.length) throw e;
+      return new Promise(function (ok) { setTimeout(ok, ESPERAS[intento]); }).then(function () { return pedir(url, intento + 1); });
     });
   }
   // Respuestas crudas de una playa: [mar, viento]. La web las guarda tal cual para reutilizarlas si luego falla la carga.
