@@ -178,30 +178,31 @@
   }
 
 
-  // Si una petición falla (corte breve, límite de Open-Meteo), se reintenta hasta 4 veces, esperando cada vez más.
+  // Si una petición falla (corte breve, límite de Open-Meteo), se reintenta esperando cada vez más:
+  // hasta 4 veces para el aviso de Telegram y 1 en la web, para que no se quede cargando.
   var ESPERAS = [2500, 6000, 15000, 30000];
-  function pedir(url, intento) {
+  function pedir(url, max, intento) {
     intento = intento || 0;
     return fetch(url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status + ' en ' + url.split('?')[0]); return r.json(); }).catch(function (e) {
-      if (intento >= ESPERAS.length) throw e;
-      return new Promise(function (ok) { setTimeout(ok, ESPERAS[intento]); }).then(function () { return pedir(url, intento + 1); });
+      if (intento >= max) throw e;
+      return new Promise(function (ok) { setTimeout(ok, ESPERAS[intento]); }).then(function () { return pedir(url, max, intento + 1); });
     });
   }
   // Respuestas crudas de una playa: [mar, viento]. La web las guarda tal cual para reutilizarlas si luego falla la carga.
-  function pedirPlaya(p) {
+  function pedirPlaya(p, max) {
     var tz = '&timezone=Europe%2FMadrid&forecast_days=' + DIAS_VISTA;
     var u1 = 'https://marine-api.open-meteo.com/v1/marine?latitude=' + p.marino.lat + '&longitude=' + p.marino.lon + '&hourly=swell_wave_height,swell_wave_period,swell_wave_direction,wave_height,wave_period,wave_direction,sea_level_height_msl,sea_surface_temperature' + tz;
     var u2 = 'https://api.open-meteo.com/v1/forecast?latitude=' + p.viento.lat + '&longitude=' + p.viento.lon + '&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,temperature_2m,weather_code,precipitation_probability,is_day&wind_speed_unit=kn' + tz;
-    return Promise.all([pedir(u1), pedir(u2)]);
+    return Promise.all([pedir(u1, max), pedir(u2, max)]);
   }
   // Para el aviso de Telegram: todas las playas o error.
   function cargar(playas) {
-    return Promise.all(playas.map(function (p) { return pedirPlaya(p).then(function (r) { return procesar(p, r[0], r[1]); }); }));
+    return Promise.all(playas.map(function (p) { return pedirPlaya(p, ESPERAS.length).then(function (r) { return procesar(p, r[0], r[1]); }); }));
   }
   // Para la web: cada playa por separado, una que falle no tumba a las demás. Devuelve [{p, r}] o [{p, error}].
   function cargarPorPlaya(playas) {
     return Promise.all(playas.map(function (p) {
-      return pedirPlaya(p).then(function (r) { return { p: p, r: r }; }, function (e) { return { p: p, error: e }; });
+      return pedirPlaya(p, 1).then(function (r) { return { p: p, r: r }; }, function (e) { return { p: p, error: e }; });
     }));
   }
 

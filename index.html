@@ -30,11 +30,16 @@
   .avisos li { display: flex; gap: 10px; align-items: baseline; }
   .tag { font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .04em; padding: 2px 7px; border-radius: 4px; background: var(--cell0); color: var(--fg); white-space: nowrap; }
   .tag.ola { background: var(--good); color: #fff; } .tag.baja { background: var(--bad); color: #fff; } .tag.fondo { background: var(--accent); color: #fff; }
-  .dias { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 14px; }
+  .dias { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; position: sticky; top: 0; z-index: 5; background: var(--bg); padding: calc(8px + env(safe-area-inset-top, 0px)) 0 8px; }
+  .dias:empty { display: none; }
+  #fichas { scroll-margin-top: 84px; }
   .dia { font: inherit; color: inherit; text-align: center; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 2px 8px; cursor: pointer; }
   .dia[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
   .dia .dn { font: 600 12px var(--mono); text-transform: uppercase; color: var(--muted); display: block; }
-  .dia .dd { font: 700 20px var(--display); display: block; line-height: 1.15; }
+  .dia .dd { font: 700 22px var(--display); display: block; line-height: 1.15; }
+  .dia[aria-pressed="true"] { background: var(--caja); }
+  .dia .pt { display: block; width: 7px; height: 7px; border-radius: 50%; margin: 3px auto 0; background: transparent; }
+  .dia .pt.si { background: var(--good); }
   .dr-h { font: 600 12px var(--mono); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 14px 0 4px; }
   .rp { cursor: pointer; padding: 8px 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
   .rp-top { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
@@ -118,6 +123,8 @@
     <div id="radar"><div class="estado">Cargando…</div></div>
     <details class="ley-box"><summary>Leyenda: cuándo es bajo, ok o serio</summary><div class="ley" id="leyenda"></div></details>
   </section>
+
+  <nav class="dias" id="dias" aria-label="Elegir día"></nav>
 
   <div id="fichas"></div>
 
@@ -293,15 +300,23 @@
       '<div style="display:flex;flex-direction:column;gap:16px">' + orden.map(function (x) { return fichaHTML(x.b, x.r); }).join('') + '</div>';
   }
 
-  function dibujar() { dibujarRadar(); document.getElementById('leyenda').innerHTML = leyendaHTML(); dibujarFichas(); }
+  // Selector de día: siempre están los 7, haya ola o no. El punto verde marca los días que salen en el radar.
+  function dibujarDias() {
+    var fechas = state.datos[0].fechas;
+    document.getElementById('dias').innerHTML = fechas.slice(0, DIAS_VISTA).map(function (f, d) {
+      var ola = state.datos.some(function (b) { return condDia(b, d); });
+      return '<button type="button" class="dia" data-dia="' + d + '" aria-pressed="' + (d === state.dia) + '" aria-label="' + fechaLarga(f, d) + (ola ? ', con ola en el radar' : '') + '"><span class="dn">' + nombreDia(f, d) + '</span><span class="dd">' + (+f.slice(8, 10)) + '</span><span class="pt' + (ola ? ' si' : '') + '"></span></button>';
+    }).join('');
+  }
+  function elegirDia(d) { state.dia = d; dibujarDias(); dibujarFichas(); document.getElementById('fichas').scrollIntoView({ behavior: 'smooth' }); }
+
+  function dibujar() { dibujarRadar(); document.getElementById('leyenda').innerHTML = leyendaHTML(); dibujarDias(); dibujarFichas(); }
 
   // ---------- Datos ----------
   document.addEventListener('click', function (e) {
-    var f = e.target.closest('.rp[data-d]');
+    var f = e.target.closest('.rp[data-d], .dia[data-dia]');
     if (!f || !state.datos) return;
-    state.dia = +f.dataset.d;
-    dibujarFichas();
-    document.getElementById('fichas').scrollIntoView({ behavior: 'smooth' });
+    elegirDia(+(f.dataset.d != null ? f.dataset.d : f.dataset.dia));
   });
 
   // Copia de la última previsión buena (respuestas crudas por playa). Solo se usa si hoy falla la carga y tiene menos de 12 h.
@@ -329,7 +344,7 @@
     dibujar();
   }).catch(function (err) {
     document.getElementById('act').textContent = 'No se pudo cargar la previsión';
-    document.getElementById('radar').innerHTML = '<div class="estado">Error al consultar Open-Meteo (' + err.message + '). Ya se ha reintentado una vez; recarga en un momento.</div>';
+    document.getElementById('radar').innerHTML = '<div class="estado">Error al consultar Open-Meteo (' + err.message + '). Ya se ha reintentado; recarga en un momento.</div>';
   });
 })();
 </script>
