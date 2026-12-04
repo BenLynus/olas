@@ -2,16 +2,25 @@ name: Parte diario
 
 on:
   schedule:
-    # Madrid es UTC+1 en invierno y UTC+2 en verano. Se lanza a las dos horas posibles
-    # y parte.js solo envía cuando son las 10:00 en Madrid.
-    - cron: '0 8 * * *'
-    - cron: '0 9 * * *'
+    # GitHub a veces retrasa o se salta ejecuciones, así que hay varias de reserva (horas en UTC).
+    # parte.js envía en la primera que llegue a partir de las 10:00 de Madrid y las demás no repiten.
+    - cron: '7 8 * * *'
+    - cron: '7 9 * * *'
+    - cron: '37 10 * * *'
+    - cron: '7 12 * * *'
+    - cron: '7 15 * * *'
+    - cron: '7 18 * * *'
   workflow_dispatch:
     inputs:
       forzar:
-        description: Enviar ahora aunque no sean las 10:00
+        description: Enviar ahora, a cualquier hora
         type: boolean
         default: true
+
+# De una en una, para que dos ejecuciones retrasadas no envíen a la vez.
+concurrency:
+  group: parte
+  cancel-in-progress: false
 
 jobs:
   parte:
@@ -21,9 +30,25 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Fecha en Madrid
+        id: dia
+        run: echo "fecha=$(TZ=Europe/Madrid date +%F)" >> "$GITHUB_OUTPUT"
+      - name: Mirar si el aviso de hoy ya está hecho
+        id: marca
+        uses: actions/cache/restore@v4
+        with:
+          path: aviso-hecho.txt
+          key: aviso-${{ steps.dia.outputs.fecha }}
       - name: Enviar parte
         run: node parte.js
         env:
+          MARCA: aviso-hecho.txt
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           FORZAR: ${{ github.event_name == 'workflow_dispatch' && inputs.forzar && '1' || '' }}
+      - name: Anotar que el aviso de hoy está hecho
+        if: steps.marca.outputs.cache-hit != 'true' && hashFiles('aviso-hecho.txt') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: aviso-hecho.txt
+          key: aviso-${{ steps.dia.outputs.fecha }}
